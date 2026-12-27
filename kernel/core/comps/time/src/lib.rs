@@ -56,7 +56,21 @@ pub fn read_monotonic_time() -> Duration {
 
 /// Returns the current system time.
 pub fn read_system_time() -> SystemTime {
-    read_start_time() + read_monotonic_time()
+    let base = read_start_time().since_epoch() + read_monotonic_time();
+    let offset = system_time::offset_nanos();
+    if offset >= 0 {
+        SystemTime::new(base + Duration::from_nanos(offset as u64))
+    } else {
+        SystemTime::new(base.saturating_sub(Duration::from_nanos((-offset) as u64)))
+    }
+}
+
+/// Sets the current system time (requires `CAP_SYS_TIME`).
+pub fn set_system_time(time: SystemTime) {
+    let base = read_start_time().since_epoch() + read_monotonic_time();
+    let target = time.since_epoch();
+    let offset = target.as_nanos() as i128 - base.as_nanos() as i128;
+    system_time::set_offset_nanos(offset);
 }
 
 /// Returns the default (TSC) clocksource.

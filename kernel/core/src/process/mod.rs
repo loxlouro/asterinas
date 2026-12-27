@@ -4,7 +4,7 @@ mod clone;
 pub mod credentials;
 mod execve;
 mod exit;
-mod kill;
+pub(crate) mod kill;
 mod namespace;
 mod pid_file;
 pub(crate) mod pid_table;

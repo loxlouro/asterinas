@@ -21,7 +21,7 @@ macro_rules! import_generic_syscall_entries {
             chmod::{sys_fchmod, sys_fchmodat, sys_fchmodat2},
             chown::{sys_fchown, sys_fchownat},
             chroot::sys_chroot,
-            clock_gettime::sys_clock_gettime,
+            clock_gettime::{sys_clock_gettime, sys_clock_getres, sys_clock_settime},
             clone::{sys_clone, sys_clone3},
             close::{sys_close, sys_close_range},
             connect::sys_connect,
@@ -66,6 +66,7 @@ macro_rules! import_generic_syscall_entries {
             getxattr::{sys_fgetxattr, sys_getxattr, sys_lgetxattr},
             inotify::{sys_inotify_add_watch, sys_inotify_init1, sys_inotify_rm_watch},
             ioctl::sys_ioctl,
+            kcmp::sys_kcmp,
             kill::sys_kill,
             link::sys_linkat,
             listen::sys_listen,
@@ -75,6 +76,7 @@ macro_rules! import_generic_syscall_entries {
             madvise::sys_madvise,
             memfd_create::sys_memfd_create,
             mkdir::sys_mkdirat,
+            mlock::{sys_mlock, sys_mlockall, sys_munlock, sys_munlockall},
             mknod::sys_mknodat,
             mmap::sys_mmap,
             mount::sys_mount,
@@ -109,6 +111,7 @@ macro_rules! import_generic_syscall_entries {
             rename::sys_renameat2,
             rt_sigaction::sys_rt_sigaction,
             rt_sigpending::sys_rt_sigpending,
+            rt_sigqueueinfo::sys_rt_sigqueueinfo,
             rt_sigprocmask::sys_rt_sigprocmask,
             rt_sigreturn::sys_rt_sigreturn,
             rt_sigsuspend::sys_rt_sigsuspend,
@@ -300,7 +303,9 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_TIMER_GETTIME = 108          => sys_timer_gettime(args[..2]);
             SYS_TIMER_SETTIME = 110          => sys_timer_settime(args[..4]);
             SYS_TIMER_DELETE = 111           => sys_timer_delete(args[..1]);
+            SYS_CLOCK_SETTIME = 112          => sys_clock_settime(args[..2]);
             SYS_CLOCK_GETTIME = 113          => sys_clock_gettime(args[..2]);
+            SYS_CLOCK_GETRES = 114           => sys_clock_getres(args[..2]);
             SYS_CLOCK_NANOSLEEP = 115        => sys_clock_nanosleep(args[..4]);
             SYS_PTRACE = 117                 => sys_ptrace(args[..4]);
             SYS_SCHED_SETPARAM = 118         => sys_sched_setparam(args[..2]);
@@ -320,6 +325,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_RT_SIGACTION = 134           => sys_rt_sigaction(args[..4]);
             SYS_RT_SIGPROCMASK = 135         => sys_rt_sigprocmask(args[..4]);
             SYS_RT_SIGPENDING = 136          => sys_rt_sigpending(args[..2]);
+            SYS_RT_SIGQUEUEINFO = 138        => sys_rt_sigqueueinfo(args[..3]);
             SYS_RT_SIGTIMEDWAIT = 137        => sys_rt_sigtimedwait(args[..4]);
             SYS_RT_SIGRETURN = 139           => sys_rt_sigreturn(args[..0], &mut user_ctx);
             SYS_SET_PRIORITY = 140           => sys_set_priority(args[..3]);
@@ -387,6 +393,10 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_FADVISE64 = 223              => sys_fadvise64(args[..4]);
             SYS_MPROTECT = 226               => sys_mprotect(args[..3]);
             SYS_MSYNC = 227                  => sys_msync(args[..3]);
+            SYS_MLOCK = 228                  => sys_mlock(args[..2]);
+            SYS_MUNLOCK = 229                => sys_munlock(args[..2]);
+            SYS_MLOCKALL = 230               => sys_mlockall(args[..1]);
+            SYS_MUNLOCKALL = 231             => sys_munlockall(args[..0]);
             SYS_MADVISE = 233                => sys_madvise(args[..3]);
             SYS_ACCEPT4 = 242                => sys_accept4(args[..4]);
             SYS_WAIT4 = 260                  => sys_wait4(args[..4]);
@@ -394,6 +404,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_SYNCFS = 267                 => sys_syncfs(args[..1]);
             SYS_SETNS = 268                  => sys_setns(args[..2]);
             SYS_SENDMMSG = 269               => sys_sendmmsg(args[..4]);
+            SYS_KCMP = 272                   => sys_kcmp(args[..5]);
             SYS_SCHED_SETATTR = 274          => sys_sched_setattr(args[..3]);
             SYS_SCHED_GETATTR = 275          => sys_sched_getattr(args[..4]);
             SYS_RENAMEAT2 = 276              => sys_renameat2(args[..5]);

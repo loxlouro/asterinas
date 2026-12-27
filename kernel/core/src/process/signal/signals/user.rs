@@ -76,3 +76,35 @@ impl Signal for UserSignal {
         info
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct QueuedSignal {
+    num: SigNum,
+    info: siginfo_t,
+}
+
+impl QueuedSignal {
+    pub(crate) fn new(num: SigNum, info: siginfo_t) -> Self {
+        Self { num, info }
+    }
+}
+
+impl core::fmt::Debug for QueuedSignal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("QueuedSignal")
+            .field("num", &self.num)
+            .field("si_signo", &self.info.si_signo)
+            .finish()
+    }
+}
+
+impl Signal for QueuedSignal {
+    fn num(&self) -> SigNum {
+        self.num
+    }
+
+    fn to_info(&self) -> siginfo_t {
+        self.info
+    }
+}
+

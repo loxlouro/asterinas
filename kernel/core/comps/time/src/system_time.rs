@@ -21,6 +21,19 @@ impl SystemTime {
     }
 }
 
+/// The offset applied to the RTC-based system time by `clock_settime`.
+///
+/// Stored as nanoseconds so that both forward and backward adjustments work.
+static SYSTEM_TIME_OFFSET_NANOS: spin::Mutex<i128> = spin::Mutex::new(0);
+
+pub(crate) fn offset_nanos() -> i128 {
+    *SYSTEM_TIME_OFFSET_NANOS.lock()
+}
+
+pub(crate) fn set_offset_nanos(offset: i128) {
+    *SYSTEM_TIME_OFFSET_NANOS.lock() = offset;
+}
+
 impl Add<Duration> for SystemTime {
     type Output = SystemTime;
 
