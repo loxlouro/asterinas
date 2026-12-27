@@ -8,7 +8,8 @@ use ostd::mm::VmIo;
 use super::SyscallReturn;
 use crate::{
     prelude::*,
-    process::{pid_table, posix_thread::AsPosixThread},
+    process::{UserNamespace, pid_table, posix_thread::AsPosixThread, credentials::capabilities::CapSet},
+    security::lsm::hooks as lsm_hooks,
     time::{
         clockid_t,
         clocks::{
@@ -32,6 +33,52 @@ pub(super) fn sys_clock_gettime(
     ctx.user_space().write_val(timespec_addr, &timespec)?;
 
     Ok(SyscallReturn::Return(0))
+}
+
+pub(super) fn sys_clock_getres(
+    clockid: clockid_t,
+    res_addr: Vaddr,
+    ctx: &Context,
+) -> Result<SyscallReturn> {
+    debug!("clockid = {:?}", clockid);
+
+    // Validate the clock ID by attempting to read it.
+    let _ = read_clock(clockid, ctx)?;
+
+    if res_addr != 0 {
+        let res = timespec_t::from(Duration::from_nanos(1));
+        ctx.user_space().write_val(res_addr, &res)?;
+    }
+
+    Ok(SyscallReturn::Return(0))
+}
+
+
+pub(super) fn sys_clock_settime(
+    clockid: clockid_t,
+    timespec_addr: Vaddr,
+    ctx: &Context,
+) -> Result<SyscallReturn> {
+    debug!("clockid = {:?}", clockid);
+
+    let clock_id = ClockId::try_from(clockid)?;
+    match clock_id {
+        ClockId::CLOCK_REALTIME => {
+            let timespec: timespec_t = ctx.user_space().read_val(timespec_addr)?;
+            let duration = Duration::try_from(timespec)?;
+
+            let user_ns = UserNamespace::get_init_singleton();
+            lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
+                user_ns.as_ref(),
+                ctx.posix_thread,
+                CapSet::SYS_TIME,
+            ))?;
+
+            aster_time::set_system_time(aster_time::SystemTime::new(duration));
+            Ok(SyscallReturn::Return(0))
+        }
+        _ => Err(errno!(EINVAL, "clock does not support setting time")),
+    }
 }
 
 // The hard-coded clock IDs.
