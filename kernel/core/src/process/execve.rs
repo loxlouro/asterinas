@@ -20,7 +20,7 @@ use crate::{
         pid_table,
         posix_thread::{
             AsPosixThread, ContextPthreadAdminApi, ThreadLocal, ThreadName, ptrace::PtraceEvent,
-            sigkill_other_threads,
+            sigkill_other_threads, wake_clear_ctid,
         },
         process_vm::{MAX_LEN_STRING_ARG, MAX_NR_STRING_ARGS, ProcessVm},
         program_loader::{ProgramToLoad, UndetectedExecutable, elf::ElfLoadInfo},
@@ -204,6 +204,10 @@ fn do_execve_no_return(
     wait_other_threads_exit(ctx)?;
     make_current_main_thread(ctx);
 
+    // Clear the child TID and wake any futex waiters in the old address space before
+    // switching to the new VMAR, matching Linux's mm_release behavior on execve.
+    wake_clear_ctid(thread_local);
+
     // Activate the new VMAR in the current context and apply file-capability changes,
     // while holding the process VMAR lock.
     // This prevents race conditions when checking access permissions while opening
@@ -216,7 +220,6 @@ fn do_execve_no_return(
     // After the program has been successfully loaded, the virtual memory of the current process
     // is initialized. Hence, it is necessary to clear the previously recorded robust list.
     *thread_local.robust_list().borrow_mut() = None;
-    thread_local.clear_child_tid().set(0);
 
     // Set up the CPU context.
     set_cpu_context(thread_local, user_context, elf_load_info);
