@@ -47,16 +47,23 @@ else
 INITRAMFS_IMAGE := $(BUILD_DIR)/initramfs.cpio.gz
 INITRAMFS_COMPRESSED := true
 endif
+
+XFSTESTS_FS_TYPE ?= ext2
+XFSTESTS_DISK_SIZE ?= 12G
+include $(CUR_DIR)/ext4.mk
+include $(CUR_DIR)/src/conformance/xfstests/build_config.mk
+include $(CUR_DIR)/src/conformance/erofstest/build_config.mk
+
 EXT2_IMAGE := $(BUILD_DIR)/ext2.img
-EXT4_IMAGE := $(BUILD_DIR)/ext4.img
+EXT4_IMAGE := $(BUILD_DIR)/$(EXT4_IMAGE_NAME)
 EXFAT_IMAGE := $(BUILD_DIR)/exfat.img
 LTP_DEV_IMAGE := $(BUILD_DIR)/ltp_dev.img
 SSD_IMAGE := $(BUILD_DIR)/nvme0n1.img
-XFSTESTS_TEST_IMAGE := $(BUILD_DIR)/xfstests_test.img
-XFSTESTS_SCRATCH_IMAGE := $(BUILD_DIR)/xfstests_scratch.img
-XFSTESTS_FS_TYPE ?= ext2
-XFSTESTS_DISK_SIZE ?= 12G
-include $(CUR_DIR)/src/conformance/xfstests/build_config.mk
+XFSTESTS_TEST_IMAGE := $(BUILD_DIR)/xfstests_test$(XFSTESTS_IMAGE_SUFFIX).img
+XFSTESTS_SCRATCH_IMAGE := $(BUILD_DIR)/xfstests_scratch$(XFSTESTS_IMAGE_SUFFIX).img
+EROFSTEST_SCRATCH_IMAGE := $(BUILD_DIR)/erofstest_scratch.img
+EROFSTEST_SCRATCH2_IMAGE := $(BUILD_DIR)/erofstest_scratch2.img
+EROFSTEST_MATERIALS_IMAGE := $(BUILD_DIR)/erofstest_materials.img
 
 # Include benchmark, if BENCHMARK is set.
 ifeq ($(BENCHMARK), none)
@@ -94,12 +101,16 @@ initramfs-boot-images: $(INITRAMFS_IMAGE) data-disk-images
 endif
 
 .PHONY: data-disk-images
-ifeq ($(TARGET_ARCH), loongarch64)
 data-disk-images: $(EXT2_IMAGE) $(EXT4_IMAGE) $(EXFAT_IMAGE)
-else ifeq ($(XFSTESTS_NEEDS_BLOCK_DEVICES), true)
-data-disk-images: $(EXT2_IMAGE) $(EXT4_IMAGE) $(EXFAT_IMAGE) $(LTP_DEV_IMAGE) $(SSD_IMAGE) $(XFSTESTS_TEST_IMAGE) $(XFSTESTS_SCRATCH_IMAGE)
-else
-data-disk-images: $(EXT2_IMAGE) $(EXT4_IMAGE) $(EXFAT_IMAGE) $(LTP_DEV_IMAGE) $(SSD_IMAGE)
+
+ifneq ($(TARGET_ARCH), loongarch64)
+data-disk-images: $(LTP_DEV_IMAGE) $(SSD_IMAGE)
+
+ifeq ($(XFSTESTS_NEEDS_BLOCK_DEVICES), true)
+data-disk-images: $(XFSTESTS_TEST_IMAGE) $(XFSTESTS_SCRATCH_IMAGE)
+else ifeq ($(EROFSTEST_NEEDS_BLOCK_DEVICES), true)
+data-disk-images: $(EROFSTEST_MATERIALS_IMAGE) $(EROFSTEST_SCRATCH_IMAGE) $(EROFSTEST_SCRATCH2_IMAGE)
+endif
 endif
 
 .PHONY: $(INITRAMFS_IMAGE)
@@ -156,6 +167,8 @@ x86_64_pkgs:
 		-A benchmark.schbench \
 		-A benchmark.sqlite-speedtest1 \
 		-A benchmark.sysbench \
+		-A conformance.erofstest \
+		-A conformance.erofstestHost \
 		-A conformance.gvisor \
 		-A conformance.kselftest \
 		-A conformance.ltp \
@@ -225,8 +238,6 @@ $(EXT2_IMAGE):
 	@truncate -s 2G $(EXT2_IMAGE)
 	@mke2fs -t ext2 -F $(EXT2_IMAGE)
 
-EXT4_SUPPORTED_FEATURES := extent,filetype,^has_journal,^metadata_csum,^64bit,^flex_bg,^inline_data,^resize_inode,^dir_index,^huge_file,^dir_nlink,^extra_isize
-
 $(EXT4_IMAGE):
 	@mkdir -p $(BUILD_DIR)
 	@truncate -s 128M $@
@@ -257,6 +268,25 @@ $(XFSTESTS_SCRATCH_IMAGE):
 	@mkdir -p $(BUILD_DIR)
 	@truncate -s $(XFSTESTS_DISK_SIZE) $@
 	@$(XFSTESTS_MKFS) $@
+
+.PHONY: $(EROFSTEST_MATERIALS_IMAGE) $(EROFSTEST_SCRATCH_IMAGE) $(EROFSTEST_SCRATCH2_IMAGE)
+
+$(EROFSTEST_MATERIALS_IMAGE):
+	@mkdir -p $(BUILD_DIR)
+	@nix-build \
+		--tarball-ttl $(NIXPKGS_CACHE_TTL) \
+		$(NIX_QUIET) \
+		--out-link $(EROFSTEST_HOST_TOOLS) \
+		nix -A conformance.erofstestHost
+	@$(EROFSTEST_PREPARE) "$@" "$(CONFORMANCE_TEST_SELECTOR)"
+
+$(EROFSTEST_SCRATCH_IMAGE):
+	@mkdir -p $(BUILD_DIR)
+	@truncate -s $(EROFSTEST_DISK_SIZE) $@
+
+$(EROFSTEST_SCRATCH2_IMAGE):
+	@mkdir -p $(BUILD_DIR)
+	@truncate -s $(EROFSTEST_DISK_SIZE) $@
 
 .PHONY: format
 format:
